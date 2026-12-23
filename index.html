@@ -36,12 +36,16 @@ input{font:inherit;font-weight:bold;color:#182843;border:1px solid var(--line);b
 #target{font-size:21px;font-weight:bold;color:var(--teal)}
 #dial:focus-visible{outline:2px solid var(--teal);border-radius:50%}
 aside{gap:13px}
+.stepper{display:flex;justify-content:center;align-items:center;gap:12px;margin:6px auto}
+.stepper button{font:700 16px Manrope,sans-serif;padding:9px 18px;border:1px solid #086956;border-radius:12px;background:white;color:#086956;cursor:pointer;touch-action:manipulation}
+.stepper #next{background:#086956;color:white}
+.stepper button:disabled{opacity:.42;cursor:default}
 </style></head>
 <body><main>
 <header><h1>Две шкалы времени</h1></header>
 <article>
 <figure>
-<div class="legend"><span>Ночь · 1 ч → 1 усл. ч</span><span>День · 1 ч → 2 усл. ч</span></div>
+<div class="legend"><span>Ночь · шаг 60 мин</span><span>День · шаг 30 мин</span></div>
 <svg viewBox="-310 -310 620 620" id="dial" tabindex="0" role="group" aria-label="Снаружи часы, внутри условные часы. Используйте стрелки влево и вправо для шага на один условный час.">
 <g id="marks"></g><g id="cursor"></g>
 <text y="-92" font-size="17" fill="#62738b">Обычное время</text>
@@ -49,7 +53,7 @@ aside{gap:13px}
 <path d="M-65 0H65" stroke="#d4dfe2" stroke-width="2"/>
 <text id="value" y="44" font-size="44" fill="#086956"></text>
 <text y="88" font-size="17" fill="#086956">Условное время</text></svg>
-<figcaption class="hint">Снаружи — обычные часы, внутри — условные.<br>Зелёная метка — старт, фиолетовая — цель.<span id="count" aria-live="polite"></span>Перетаскивайте точку или нажимайте ← и →.<br>Home — к старту, End — к цели.<br>Один шаг днём — 30 минут, ночью — 60.</figcaption>
+<figcaption class="hint">Снаружи — обычные часы, внутри — условные.<br>Зелёная метка — старт, фиолетовая — цель.<span id="count" aria-live="polite"></span><div class="stepper"><button id="prev">← −1</button><strong>1 усл. час</strong><button id="next">+1 →</button></div>Один щелчок по кругу — одно деление.<br>Home — к старту, End — к цели.</figcaption>
 </figure>
 <aside>
 <div class="row">
@@ -100,15 +104,12 @@ function label(r,x,s,size,color){let [X,Y]=pt(r,x);return '<text x="'+X+'" y="'+
 function scale(){
  
  let html=arc(230,0,Math.PI*2,36,'#a5baf5')+arc(230,angle(a),angle(b),36,'#ffc44a');
- for(let i=0;i<24;i++){
- let x=angle(i);
- html+='<path d="M'+pt(210,x)+'L'+pt(250,x)+'" stroke="white" stroke-width="3"/>';
- html+=label(276,x,pad(i),22,'#182843');
- }
  for(let k=0;k<cycle;k++){
- let z=angle(inverse(k));
- html+='<path d="M'+pt(211,z)+'L'+pt(228,z)+'" stroke="#086956" stroke-width="2"/>';
- html+=label(182,z,k,19,'#086956')
+ const z=turn*k/cycle;
+ html+='<path d="M'+pt(210,z)+'L'+pt(250,z)+'" stroke="white" stroke-width="3"/>';
+ const font=Math.min(17,Math.floor(535/cycle));
+ html+=label(282,z,time(inverse(k)),font,'#182843');
+ html+=label(182,z,k,20,'#086956');
  }
  $('marks').innerHTML=html
 }
@@ -123,6 +124,7 @@ function show(){
  drawing+=marker(204,start,8,'#086956');
  if(goal!==null)drawing+=marker(251,mod(start+goal),9,'#8141bd');
  $('cursor').innerHTML=drawing+marker(230,position,13,'#152843');
+ $('prev').disabled=steps===0;
  $('clock').textContent=time(inverse(position));
  $('value').textContent=position;
  const day=1+Math.floor((start+steps)/cycle);
@@ -150,32 +152,48 @@ $('rise').onchange=e=>{a=Number(e.target.value);config()};
 $('setTime').onchange=e=>{b=Number(e.target.value);config()};
 $('start').onchange=e=>{h=Number(e.target.value);update()};
 $('duration').oninput=update;
-function pick(e,first){
- const r=$('dial').getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
- if(Math.hypot(x,y)<r.width*.19)return;
- const pos=mod(Math.round(Math.atan2(x,-y)*cycle/turn));
- if(first){
-   if(pos!==mod(u(h)+steps))steps=mod(pos-u(h));
- }else{
-   let delta=pos-previous;
-   if(delta>cycle/2)delta-=cycle;
-   if(delta< -cycle/2)delta+=cycle;
-   steps=Math.max(0,steps+delta);
- }
- previous=pos;
- show();
+function move(direction){
+ steps=Math.max(0,steps+Math.sign(direction));
+ show()
 }
+$('next').onclick=()=>move(1);
+$('prev').onclick=()=>move(-1);
 const dial=$('dial');
+function positionOf(e){
+ const r=dial.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+ if(Math.hypot(x,y)<r.width*.19)return null;
+ return mod(Math.round(Math.atan2(x,-y)*cycle/turn));
+}
+function direction(pos,base){
+ const d=mod(pos-base);
+ return d>cycle/2?-1:d===0?0:1
+}
+let dragged=false;
 dial.onpointerdown=e=>{
- if(!e.isPrimary)return;
+ if(!e.isPrimary||e.button!==0)return;
  dial.focus({preventScroll:true});
- previous=mod(u(h)+steps);drag=true;dial.setPointerCapture(e.pointerId);pick(e,true)
+ previous=positionOf(e);drag=true;dragged=false;dial.setPointerCapture(e.pointerId)
 };
-dial.onpointermove=e=>{if(drag&&e.isPrimary)pick(e,false)};
+dial.onpointermove=e=>{
+ if(!drag||!e.isPrimary||previous===null)return;
+ const pos=positionOf(e);
+ if(pos===null||pos===previous)return;
+ const sign=direction(pos,previous);
+ if(!dragged&&previous!==mod(u(h)+steps))return;
+ dragged=true;
+ move(sign);
+ previous=pos
+};
+dial.onpointerup=e=>{
+ if(!drag||!e.isPrimary)return;
+ drag=false;
+ if(!dragged)move(previous===null||steps===0?1:direction(previous,mod(u(h)+steps))||1)
+};
 dial.onlostpointercapture=()=>drag=false;
 dial.onkeydown=e=>{
  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
  e.preventDefault();
+ if(e.repeat)return;
  if(e.key==='Home')steps=0;
  else if(e.key==='End')steps=requiredSteps()??steps;
  else steps=Math.max(0,steps+(e.key==='ArrowRight'?1:-1));
