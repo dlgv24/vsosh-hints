@@ -34,18 +34,18 @@ details{margin-top:16px;padding:20px 28px;border-radius:18px}summary{cursor:poin
 @media(max-width:460px){aside{padding:15px}.row{gap:6px}label{font-size:12px}input[type=time]{padding:6px 2px;font-size:15px}nav button{font-size:13px;padding:8px 10px}.controls button{font-size:13px;padding:8px}button.primary{min-width:92px}}
 </style></head>
 <body><main>
-<header><h1>Две шкалы времени</h1><nav aria-label="Размер делений"><button id="real" aria-pressed="true">Равные часы</button><button id="weighted" aria-pressed="false">Равные усл. минуты</button></nav></header>
+<header><h1>Две шкалы времени</h1><nav aria-label="Размер делений"><button id="real" aria-pressed="false">Равные часы</button><button id="weighted" aria-pressed="true">Равные усл. часы</button></nav></header>
 <article>
 <figure>
-<div class="legend"><span>Ночь · 1 мин → 1</span><span>День · 1 мин → 2</span></div>
-<svg viewBox="-310 -310 620 620" id="dial" role="img" aria-label="Снаружи часы, внутри условные минуты от полуночи">
+<div class="legend"><span>Ночь · 1 ч → 1 усл. ч</span><span>День · 1 ч → 2 усл. ч</span></div>
+<svg viewBox="-310 -310 620 620" id="dial" role="img" aria-label="Снаружи часы, внутри условные часы от полуночи">
 <g id="marks"></g><g id="cursor"></g>
 <text y="-92" font-size="17" fill="#62738b">Обычное время</text>
 <text id="clock" y="-48" font-size="56" fill="#182843"></text>
 <path d="M-65 0H65" stroke="#d4dfe2" stroke-width="2"/>
-<text id="value" y="44" font-size="48" fill="#086956"></text>
-<text y="88" font-size="17" fill="#086956">условных минут</text></svg>
-<figcaption class="hint">Снаружи — часы, внутри — условные минуты.<br>Перетащите точку или нажмите на деление.</figcaption>
+<text id="value" y="44" font-size="44" fill="#086956"></text>
+<text y="88" font-size="17" fill="#086956">Условное время</text></svg>
+<figcaption class="hint">Снаружи — часы, внутри — условные часы.<br>Перетащите точку или нажмите на деление.</figcaption>
 </figure>
 <aside>
 <div class="row"><label>Восход · a<input type="time" id="rise" value="06:00" required></label><label>Закат · b<input type="time" id="setTime" value="18:00" required></label><label>Старт · h<input type="time" id="start" value="16:00" required></label></div>
@@ -53,13 +53,13 @@ details{margin-top:16px;padding:20px 28px;border-radius:18px}summary{cursor:poin
 <div class="controls"><button id="play" class="primary">▶ Анимация</button><button id="less" aria-label="На минуту назад">−1</button><input id="slider" type="range" min="0" max="1439" value="960" aria-label="Минута начала сушки"><button id="more" aria-label="На минуту вперёд">+1</button></div>
 <hr>
 <h2>Почему увеличиваем h?</h2>
-<p>Время старта h остаётся тем же. Меняется его номер на шкале. От полуночи считаем каждую минуту один раз, а каждую минуту на солнце — ещё раз.</p>
-<div class="math"><small>h в минутах + дневные минуты до старта</small><span id="equation"></span><p id="reason"></p></div>
+<p>На солнце носки сохнут вдвое быстрее. Поэтому каждый час от восхода до заката считаем дважды. К h прибавляем только ту часть светового дня, которая уже прошла к старту.</p>
+<div class="math"><small>Часы с полуночи + часы на солнце до старта</small><span id="equation"></span><p id="reason"></p></div>
 <p id="example"></p>
 <p class="hint" id="dayLength"></p>
 </aside></article>
 <details><summary>Когда высохнут носки?</summary>
-<p>Одна минута на солнце даёт две условные минуты сушки. Если на солнце нужно t часов, от старта надо пройти 2 × 60 × t условных минут. Всё, что было до старта, определяет только его положение на круге.</p>
+<p>За час на солнце проходит два условных часа сушки. Если на солнце нужно t часов, от старта надо отсчитать 2 × t условных часов. Всё, что было до старта, определяет только его положение на круге.</p>
 <div class="row"><label>На солнце, ч · t<input type="number" id="need" value="5" min="1" max="1000000000" step="1"></label><button id="demo">Показать сушку</button><button id="back">К старту</button></div>
 <p id="solve"></p><p id="answer"></p><p class="hint" id="progress"></p>
 </details>
@@ -68,8 +68,9 @@ details{margin-top:16px;padding:20px 28px;border-radius:18px}summary{cursor:poin
 const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');
 function time(m){let k=Math.floor(m)%1440;return pad(Math.floor(k/60))+':'+pad(k%60)+(m%1===.5?':30':'')}
 function read(id){let [h,m]=$(id).value.split(':').map(Number);return h*60+m}
-let a=360,b=1080,h=960,wide=false,cycle=2160,anim=0,drag=false,finish=0;
+let a=360,b=1080,h=960,wide=true,cycle=2160,anim=0,drag=false,finish=0;
 const light=m=>Math.max(0,Math.min(m,b)-a),u=m=>m+light(m);
+function hours(m){return Math.floor(m/60)+(m%60?':'+pad(Math.floor(m%60))+(m%1?':30':''):'')}
 function inverse(v){return v<=a?v:v<=2*b-a?(v+a)/2:v-b+a}
 const angle=m=>2*Math.PI*(wide?u(m)/cycle:m/1440);
 const pt=(r,x)=>[r*Math.sin(x),-r*Math.cos(x)];
@@ -86,27 +87,31 @@ function scale(){
  let x=angle(i),hour=i%60===0;
  html+='<path d="M'+pt(hour?210:238,x)+'L'+pt(250,x)+'" stroke="white" stroke-width="'+(hour?3:1.5)+'"/>';
  if(hour)html+=label(276,x,pad(i/60),22,'#182843');
- if(hour)html+=label(183,x,u(i),wide?Math.min(16,Math.floor(34500/cycle)):17,'#086956')
+ }
+ for(let k=0;k<cycle;k+=60){
+ let z=angle(inverse(k));
+ html+='<path d="M'+pt(211,z)+'L'+pt(228,z)+'" stroke="#086956" stroke-width="2"/>';
+ if(cycle-k>=55)html+=label(182,z,k/60,wide?19:16,'#086956')
  }
  $('marks').innerHTML=html
 }
 function pointer(m,from=0,full=false){
  let x=angle(m),[X,Y]=pt(230,x),l=angle(from);
  $('cursor').innerHTML=arc(204,0,2*Math.PI,4,'#e6efec')+(full?arc(204,0,Math.PI*2,5,'#086956'):l<=x?arc(204,l,x,5,'#086956'):arc(204,l,2*Math.PI,5,'#086956')+arc(204,0,x,5,'#086956'))+'<circle cx="'+X+'" cy="'+Y+'" r="13" fill="#152843" stroke="white" stroke-width="4"/>';
- $('clock').textContent=time(m);$('value').textContent=u(m)
+ $('clock').textContent=time(m);$('value').textContent=hours(u(m))
 }
 function update(){
  pointer(h);$('slider').value=h;$('start').value=time(h);
- $('equation').textContent=h+' + '+light(h)+' = '+u(h);
- $('reason').textContent=h<=a?'До восхода дневных минут ещё нет. Прибавляем 0.':h<b?'С '+time(a)+' до '+time(h)+' прошло '+light(h)+' мин на солнце.': 'К закату накопилось '+(b-a)+' дневных минут. До полуночи прибавка не меняется.';
- $('example').innerHTML='В <b>'+time(h)+'</b> стартуем с отметки <strong>'+u(h)+'</strong>. '+(h>=a&&h<b?'За следующую минуту пройдём две условные минуты':'За следующую минуту пройдём одну условную минуту')+' ('+u(h)+' → '+u(h+1)+').';
- $('dayLength').textContent='Полный круг — 1 440 + '+(b-a)+' = '+cycle+' усл. мин. В полночь отсчёт начинается с нуля.';
+ $('equation').textContent=hours(h)+' + '+hours(light(h))+' = '+hours(u(h))+' ч';
+ $('reason').textContent=h<=a?'До начала светового дня прибавка равна нулю.':h<b?'С '+time(a)+' до '+time(h)+' прошло '+hours(light(h))+' ч светового дня.':'После заката прибавка остаётся равной длине светового дня ('+hours(b-a)+' ч).';
+ $('example').innerHTML='В <b>'+time(h)+'</b> на внутренней шкале уже <strong>'+hours(u(h))+' усл. ч</strong>. '+(h>=a&&h<b?'Сейчас один условный час длится 30 обычных минут.':'Сейчас один условный час длится 60 обычных минут.');
+ $('dayLength').textContent='Полный круг — 24 + '+hours(b-a)+' = '+hours(cycle)+' усл. ч. В полночь отсчёт начинается с нуля.'+(h%60||a%60||b%60?' После двоеточия указаны минуты.':'');
  let t=+$('need').value,valid=Number.isInteger(t)&&t>=1&&t<=1e9;
  $('demo').disabled=!valid;
  if(!valid){$('solve').textContent='Введите целое число от 1 до 1 000 000 000.';$('answer').textContent='';return}
  let sum=u(h)+120*t,days=Math.floor(sum/cycle),r=sum%cycle;
  finish=days*1440+inverse(r);
- $('solve').textContent=u(h)+' + 120 × '+t+' = '+sum+' усл. мин. Полных кругов от полуночи — '+days+', остаток — '+r+' усл. мин.';
+ $('solve').textContent=hours(u(h))+' + 2 × '+t+' = '+hours(sum)+' усл. ч. Полных кругов от полуночи — '+days+', остаток — '+hours(r)+' усл. ч.';
  $('answer').textContent='День '+(days+1)+' · '+time(finish)
 }
 function stop(){cancelAnimationFrame(anim);anim=0;$('play').textContent='▶ Анимация';$('demo').textContent='Показать сушку';$('progress').textContent=''}
@@ -128,7 +133,9 @@ function pick(e){
  if(Math.hypot(x,y)<r.width*.19)return;
  let f=(Math.atan2(x,-y)/(2*Math.PI)+1)%1;
  let m=wide?inverse(cycle*f):1440*f;
- if(Math.hypot(x,y)>r.width*.415)m=Math.round(m/60)*60;
+ let radius=Math.hypot(x,y)/r.width;
+ if(radius>.415)m=Math.round(m/60)*60;
+ else if(radius<.33)m=inverse(Math.min(cycle,Math.round(u(m)/60)*60));
  change(Math.round(m))
 }
 $('dial').onpointerdown=e=>{drag=true;$('dial').setPointerCapture(e.pointerId);pick(e)};
@@ -148,7 +155,7 @@ $('demo').onclick=()=>{
  function frame(now){
  let f=Math.min(1,(now-start)/duration),m=h+Math.floor((finish-h)*f*2)/2,d=Math.floor(m/1440),v=m%1440;
  pointer(v,h,m-h>=1440);
- $('progress').textContent='День '+(d+1)+' · '+time(m)+' · '+(d*cycle+u(v)-u(h))+' из '+(120*+$('need').value)+' усл. мин.'+(f===1?' Носки высохли.':'');
+ $('progress').textContent='День '+(d+1)+' · '+time(m)+' · '+hours(d*cycle+u(v)-u(h))+' из '+(2*+$('need').value)+' усл. ч.'+(f===1?' Носки высохли.':'');
  if(f<1)anim=requestAnimationFrame(frame);else{anim=0;$('demo').textContent='Повторить'}
  }
  anim=requestAnimationFrame(frame)
