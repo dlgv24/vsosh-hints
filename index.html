@@ -29,20 +29,27 @@ p{color:#394960}strong{color:var(--teal)}
 .math small{color:#35665b}.math p{color:inherit;font-size:15px}
 @media(max-width:850px){main{max-width:620px}article{grid-template-columns:100%}figure{padding:16px 4px;border:0;border-bottom:1px solid var(--line)}aside{gap:14px}header{justify-content:center}h1{line-height:1.2}.legend{font-size:13px}}
 @media(max-width:460px){aside{padding:15px}.row{gap:6px}label{font-size:12px}select{padding:6px 2px;font-size:15px}}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.duration{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+input{font:inherit;font-weight:bold;color:#182843;border:1px solid var(--line);border-radius:11px;padding:8px;width:9em;max-width:100%}
+#count{font-weight:bold;font-size:17px;color:var(--teal);display:block;margin:6px auto}
+#target{font-size:21px;font-weight:bold;color:var(--teal)}
+#dial:focus-visible{outline:2px solid var(--teal);border-radius:50%}
+aside{gap:13px}
 </style></head>
 <body><main>
 <header><h1>Две шкалы времени</h1></header>
 <article>
 <figure>
 <div class="legend"><span>Ночь · 1 ч → 1 усл. ч</span><span>День · 1 ч → 2 усл. ч</span></div>
-<svg viewBox="-310 -310 620 620" id="dial" role="img" aria-label="Снаружи часы, внутри условные часы от полуночи">
+<svg viewBox="-310 -310 620 620" id="dial" tabindex="0" role="group" aria-label="Снаружи часы, внутри условные часы. Используйте стрелки влево и вправо для шага на один условный час.">
 <g id="marks"></g><g id="cursor"></g>
 <text y="-92" font-size="17" fill="#62738b">Обычное время</text>
 <text id="clock" y="-48" font-size="56" fill="#182843"></text>
 <path d="M-65 0H65" stroke="#d4dfe2" stroke-width="2"/>
 <text id="value" y="44" font-size="44" fill="#086956"></text>
 <text y="88" font-size="17" fill="#086956">Условное время</text></svg>
-<figcaption class="hint">Снаружи — часы, внутри — условные часы.<br>Перетащите точку или выберите час на внешней шкале.</figcaption>
+<figcaption class="hint">Снаружи — обычные часы, внутри — условные.<br>Зелёная метка — старт, фиолетовая — цель.<span id="count" aria-live="polite"></span>Перетаскивайте точку или нажимайте ← и →.<br>Home — к старту, End — к цели.<br>Один шаг днём — 30 минут, ночью — 60.</figcaption>
 </figure>
 <aside>
 <div class="row">
@@ -50,11 +57,16 @@ p{color:#394960}strong{color:var(--teal)}
 <label>Закат · b<select id="setTime"></select></label>
 <label>Старт · h<select id="start"></select></label>
 </div>
+<div class="duration"><label for="duration">На солнце, ч · t</label><input id="duration" type="number" inputmode="numeric" min="1" max="1000000000" step="1" value="5" required></div>
+<hr>
+<h2>Почему удваиваем t?</h2>
+<p>За один час на солнце носки сохнут так же, как за два часа в тени. Поэтому от старта отсчитываем <strong>2t условных часов</strong>.</p>
+<p id="target"></p>
 <hr>
 <h2>Почему увеличиваем h?</h2>
 <p>На солнце носки сохнут вдвое быстрее. Поэтому каждый час от восхода до заката считаем дважды. К h прибавляем только ту часть светового дня, которая уже прошла к старту.</p>
 <div class="math"><small>Часы с полуночи + часы на солнце до старта</small><span id="equation"></span><p id="reason"></p></div>
-<p id="example"></p>
+
 <p class="hint" id="dayLength"></p>
 </aside></article>
 </main>
@@ -62,7 +74,14 @@ p{color:#394960}strong{color:var(--teal)}
 const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');
 let a=6,b=18,h=16,cycle=36,drag=false;
 const light=m=>Math.max(0,Math.min(m,b)-a),u=m=>m+light(m);
-const time=m=>pad(m)+':00';
+const time=m=>pad(Math.floor(m))+(Number.isInteger(m)?':00':':30');
+let steps=0,previous=0;
+const mod=n=>((n%cycle)+cycle)%cycle;
+const turn=2*Math.PI;
+function requiredSteps(){
+ const t=Number($('duration').value);
+ return Number.isInteger(t)&&t>=1&&t<=1e9?2*t:null
+}
 function choices(id,first,last,current){
  const field=$(id);
  field.replaceChildren();
@@ -93,15 +112,31 @@ function scale(){
  }
  $('marks').innerHTML=html
 }
+function marker(radius,pos,size,color){
+ const [x,y]=pt(radius,turn*pos/cycle);
+ return '<circle cx="'+x+'" cy="'+y+'" r="'+size+'" fill="'+color+'" stroke="white" stroke-width="3"/>';
+}
+function show(){
+ const start=u(h), position=mod(start+steps), goal=requiredSteps();
+ const x=turn*start/cycle, length=turn*Math.min(steps,cycle)/cycle;
+ let drawing=arc(204,0,turn,4,'#e6efec')+arc(204,x,x+length,6,'#086956');
+ drawing+=marker(204,start,8,'#086956');
+ if(goal!==null)drawing+=marker(251,mod(start+goal),9,'#8141bd');
+ $('cursor').innerHTML=drawing+marker(230,position,13,'#152843');
+ $('clock').textContent=time(inverse(position));
+ $('value').textContent=position;
+ const day=1+Math.floor((start+steps)/cycle);
+ const remaining=goal-steps;
+ $('count').textContent='День '+day+' · '+steps+' усл. ч от старта'+(goal===null?'':remaining===0?' · Цель достигнута':remaining>0?' · Осталось '+remaining:' · Сверх цели '+(-remaining));
+}
 function update(){
- const x=angle(h),[X,Y]=pt(230,x);
- $('cursor').innerHTML=arc(204,0,2*Math.PI,4,'#e6efec')+arc(204,0,x,5,'#086956')+'<circle cx="'+X+'" cy="'+Y+'" r="13" fill="#152843" stroke="white" stroke-width="4"/>';
- $('clock').textContent=time(h);
- $('value').textContent=u(h);
+ steps=0;
  $('start').value=String(h);
+ const total=requiredSteps();
+ $('target').textContent=total===null?'Введите целое t от 1 до 1 000 000 000.':'2 × '+(total/2)+' = '+total+' усл. ч';
+ show();
  $('equation').textContent=h+' + '+light(h)+' = '+u(h)+' ч';
  $('reason').textContent=h<=a?'К старту ещё не прошло ни одного дневного часа.':h<b?'С '+time(a)+' до '+time(h)+' прошло '+light(h)+' ч светового дня.':'К закату прошёл весь световой день ('+(b-a)+' ч). Дальше прибавка не меняется.';
- $('example').innerHTML='В <b>'+time(h)+'</b> на внутренней шкале <strong>'+u(h)+' усл. ч</strong>. '+(h>=a&&h<b?'За один обычный час точка проходит два деления. Промежуточная отметка <strong>'+(u(h)+1)+'</strong> соответствует '+pad(h)+':30. Старт можно выбрать только в целых часах.':'За следующий час пройдёт один условный час.');
  $('dayLength').textContent='Полный круг — 24 + '+(b-a)+' = '+cycle+' усл. ч. В полночь отсчёт начинается с нуля.';
 }
 function config(){
@@ -114,16 +149,38 @@ choices('start',0,23,h);
 $('rise').onchange=e=>{a=Number(e.target.value);config()};
 $('setTime').onchange=e=>{b=Number(e.target.value);config()};
 $('start').onchange=e=>{h=Number(e.target.value);update()};
-function pick(e){
- let r=$('dial').getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+$('duration').oninput=update;
+function pick(e,first){
+ const r=$('dial').getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
  if(Math.hypot(x,y)<r.width*.19)return;
- let f=(Math.atan2(x,-y)/(2*Math.PI)+1)%1;
- h=Math.round(inverse(cycle*f))%24;
- update()
+ const pos=mod(Math.round(Math.atan2(x,-y)*cycle/turn));
+ if(first){
+   if(pos!==mod(u(h)+steps))steps=mod(pos-u(h));
+ }else{
+   let delta=pos-previous;
+   if(delta>cycle/2)delta-=cycle;
+   if(delta< -cycle/2)delta+=cycle;
+   steps=Math.max(0,steps+delta);
+ }
+ previous=pos;
+ show();
 }
-$('dial').onpointerdown=e=>{drag=true;$('dial').setPointerCapture(e.pointerId);pick(e)};
-$('dial').onpointermove=e=>{if(drag)pick(e)};
-$('dial').onlostpointercapture=()=>drag=false;
+const dial=$('dial');
+dial.onpointerdown=e=>{
+ if(!e.isPrimary)return;
+ dial.focus({preventScroll:true});
+ previous=mod(u(h)+steps);drag=true;dial.setPointerCapture(e.pointerId);pick(e,true)
+};
+dial.onpointermove=e=>{if(drag&&e.isPrimary)pick(e,false)};
+dial.onlostpointercapture=()=>drag=false;
+dial.onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+ e.preventDefault();
+ if(e.key==='Home')steps=0;
+ else if(e.key==='End')steps=requiredSteps()??steps;
+ else steps=Math.max(0,steps+(e.key==='ArrowRight'?1:-1));
+ show()
+};
 config()
 </script></body></html>
 
